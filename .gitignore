@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+.env
+.env.local
+data/*.tmp
+public/uploads/*.tmp
+.DS_Store
+*.log
+data/*.bak
+*.tsbuildinfo
+.freebuff/
+.cloud-attachments/
