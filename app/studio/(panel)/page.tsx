@@ -40,9 +40,9 @@ export default async function AdminOverview() {
             <small>Shown on the homepage</small>
           </div>
           <div className="stat-card">
-            <span>Software licences</span>
-            <strong>{products.filter((p) => p.category === "Software").length}</strong>
-            <small>Microsoft, Adobe, Autodesk &amp; more</small>
+            <span>Sold out</span>
+            <strong>{products.filter((p) => p.stock === "out-of-stock").length}</strong>
+            <small>Listed but unavailable right now</small>
           </div>
           <div className="stat-card">
             <span>Active theme</span>

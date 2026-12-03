@@ -7,11 +7,11 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
-    default: "Duinecraft Showroom — Laptops, peripherals & genuine software",
+    default: "Duinecraft Showroom — Laptops, desktops & monitors",
     template: "%s · Duinecraft Showroom",
   },
   description:
-    "Duinecraft Showroom: curated laptops, peripherals, displays and genuine software licences from Microsoft, Adobe, Autodesk and more.",
+    "Duinecraft Showroom: genuine HP, Dell, Lenovo, MSI and Apple laptops, all-in-one desktops and monitors, priced in naira and delivered nationwide.",
   icons: { icon: "/duinecraft-logo.webp" },
 };
 

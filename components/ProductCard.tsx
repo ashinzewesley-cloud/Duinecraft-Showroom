@@ -13,7 +13,7 @@ const STOCK_LABEL: Record<Product["stock"], string> = {
 export function SoftwareTile({ product }: { product: Product }) {
   return (
     <div className="sw-tile" style={{ "--tint": product.tint } as CSSProperties}>
-      <span className="sw-kind">{product.category === "Software" ? "Licence" : "Product"}</span>
+      <span className="sw-kind">{product.category}</span>
       <span className="sw-brand">{product.brand || "Duinecraft"}</span>
       <span className="sw-label">{product.name}</span>
     </div>

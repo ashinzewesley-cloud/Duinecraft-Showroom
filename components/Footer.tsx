@@ -11,8 +11,8 @@ export default function Footer({ settings }: { settings: Settings }) {
           <div className="footer-brand">
             <Brand />
             <p>
-              A curated technology showroom for laptops, peripherals and genuine software
-              licences — sold with warranty, set up properly, delivered nationwide.
+              A technology showroom for laptops, all-in-one desktops and monitors — sold with
+              warranty, set up properly, delivered nationwide.
             </p>
           </div>
 
@@ -26,16 +26,10 @@ export default function Footer({ settings }: { settings: Settings }) {
                 <Link href="/products?category=Laptops">Laptops</Link>
               </li>
               <li>
-                <Link href="/products?category=Peripherals">Peripherals</Link>
+                <Link href="/products?category=Desktops">Desktops</Link>
               </li>
               <li>
-                <Link href="/products?category=Displays">Displays</Link>
-              </li>
-              <li>
-                <Link href="/products?category=Audio">Audio</Link>
-              </li>
-              <li>
-                <Link href="/products?category=Software">Software licences</Link>
+                <Link href="/products?category=Monitors">Monitors</Link>
               </li>
             </ul>
           </div>
@@ -45,7 +39,7 @@ export default function Footer({ settings }: { settings: Settings }) {
             <ul>
               <li>Delivery &amp; pickup</li>
               <li>Warranty &amp; returns</li>
-              <li>Software activation help</li>
+              <li>Setup &amp; upgrades</li>
               <li>Corporate &amp; bulk orders</li>
               <li>Trade-in enquiries</li>
             </ul>

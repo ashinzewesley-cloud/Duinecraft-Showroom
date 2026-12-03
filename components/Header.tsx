@@ -7,9 +7,8 @@ import { IconWhatsapp } from "./Icons";
 const NAV = [
   { href: "/products", label: "Showroom" },
   { href: "/products?category=Laptops", label: "Laptops" },
-  { href: "/products?category=Peripherals", label: "Peripherals" },
-  { href: "/products?category=Software", label: "Software" },
-  { href: "/products?category=Displays", label: "Displays" },
+  { href: "/products?category=Desktops", label: "Desktops" },
+  { href: "/products?category=Monitors", label: "Monitors" },
 ];
 
 export default function Header({ settings }: { settings: Settings }) {

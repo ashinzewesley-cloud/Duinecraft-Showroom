@@ -1,4 +1,4 @@
-export const CATEGORY_ORDER = ["Laptops", "Peripherals", "Displays", "Audio", "Software"];
+export const CATEGORY_ORDER = ["Laptops", "Desktops", "Monitors"];
 
 export function sortCategories(list: string[]): string[] {
   return [...list].sort((a, b) => {

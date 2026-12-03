@@ -6,13 +6,11 @@ import ProductCard, { SoftwareTile } from "@/components/ProductCard";
 import {
   IconArrow,
   IconCheck,
-  IconHeadphones,
+  IconGrid,
   IconKey,
   IconLaptop,
   IconMonitor,
-  IconMouse,
   IconShield,
-  IconSoftware,
   IconSpark,
   IconSupport,
   IconTruck,
@@ -25,20 +23,16 @@ function CategoryIcon({ category }: { category: string }) {
   switch (category) {
     case "Laptops":
       return <IconLaptop />;
-    case "Peripherals":
-      return <IconMouse />;
-    case "Displays":
+    case "Desktops":
+      return <IconGrid />;
+    case "Monitors":
       return <IconMonitor />;
-    case "Audio":
-      return <IconHeadphones />;
-    case "Software":
-      return <IconSoftware />;
     default:
       return <IconSpark />;
   }
 }
 
-const BRANDS = ["Apple", "Dell", "Lenovo", "Microsoft", "Adobe", "Autodesk", "Sony", "Logitech"];
+const BRANDS = ["HP", "Dell", "Lenovo", "MSI", "Apple", "Hisense", "Samsung", "LG"];
 
 export default async function HomePage() {
   const [products, settings] = await Promise.all([getVisibleProducts(), getSettings()]);
@@ -52,7 +46,6 @@ export default async function HomePage() {
 
   const featured = products.filter((p) => p.featured);
   const highlights = (featured.length >= 4 ? featured : products).slice(0, 8);
-  const software = products.filter((p) => p.category === "Software").slice(0, 5);
   const hero = featured[0] ?? products[0];
   const words = settings.heroTitle.trim().split(" ");
   const lastWord = words.length > 1 ? words.pop() : "";
@@ -65,7 +58,7 @@ export default async function HomePage() {
         <div className="container hero-grid">
           <div className="hero-copy">
             <div className="hero-pill">
-              <b>New</b> 2025 arrivals in stock
+              <b>New</b> December 2026 stock listed
             </div>
             <h1 className="hero-title">
               {words.join(" ")}
@@ -78,8 +71,8 @@ export default async function HomePage() {
               <Link className="btn btn-primary" href="/products">
                 Explore the showroom <IconArrow />
               </Link>
-              <Link className="btn btn-outline" href="/products?category=Software">
-                <IconKey /> Software licences
+              <Link className="btn btn-outline" href="/products?category=Monitors">
+                <IconMonitor /> Shop monitors
               </Link>
             </div>
 
@@ -91,7 +84,7 @@ export default async function HomePage() {
                 <IconTruck size={16} /> 1–3 day delivery
               </span>
               <span className="hero-meta-item">
-                <IconSupport size={16} /> Setup &amp; activation support
+                <IconSupport size={16} /> Setup before pickup
               </span>
             </div>
           </div>
@@ -181,8 +174,8 @@ export default async function HomePage() {
               <span className="eyebrow">Featured</span>
               <h2 className="section-title">In the showroom this week</h2>
               <p className="section-sub">
-                Hand-picked machines and accessories that we would happily use ourselves —
-                every unit inspected before it ships.
+                Hand-picked machines that we would happily use ourselves — every unit inspected
+                before it ships.
               </p>
             </div>
             <Link className="link-arrow" href="/products">
@@ -194,55 +187,6 @@ export default async function HomePage() {
             {highlights.map((product) => (
               <ProductCard key={product.id} product={product} currency={currency} />
             ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container">
-          <div className="software-panel">
-            <div className="software-copy">
-              <span className="eyebrow">Software</span>
-              <h2>Genuine licences, activated the same day.</h2>
-              <p>
-                Microsoft 365, Adobe Creative Cloud, Autodesk AutoCAD, Photoshop and Windows —
-                supplied as official licence keys with invoice, and set up for you over a call if
-                you need it.
-              </p>
-              <ul style={{ display: "grid", gap: 10, marginTop: 4 }}>
-                {["Retail & business licences", "Instant activation support", "Invoice for company use"].map(
-                  (item) => (
-                    <li
-                      key={item}
-                      style={{ display: "flex", gap: 9, alignItems: "center", fontSize: "0.86rem" }}
-                    >
-                      <span style={{ color: "var(--accent-2)", display: "flex" }}>
-                        <IconCheck size={15} />
-                      </span>
-                      {item}
-                    </li>
-                  ),
-                )}
-              </ul>
-              <Link className="btn btn-primary btn-sm" href="/products?category=Software">
-                Browse software <IconArrow />
-              </Link>
-            </div>
-
-            <div className="software-list">
-              {software.map((item) => (
-                <Link className="software-row" key={item.id} href={`/products/${item.slug}`}>
-                  <span className="software-mark" style={{ background: item.tint }}>
-                    {item.brand.slice(0, 2)}
-                  </span>
-                  <span className="software-row-body">
-                    <strong>{item.name}</strong>
-                    <span>{item.brand} · genuine licence</span>
-                  </span>
-                  <span className="price">{formatPrice(item.price, currency)}</span>
-                </Link>
-              ))}
-            </div>
           </div>
         </div>
       </section>
@@ -262,8 +206,8 @@ export default async function HomePage() {
               </span>
               <h3>Genuine, sealed stock</h3>
               <p>
-                Every device is sourced new and sealed. Software is licensed to your own account —
-                never a shared or grey-market key.
+                Every device is sourced new and sealed, with the manufacturer warranty intact and
+                the serial number printed on your invoice.
               </p>
             </div>
             <div className="feature">
@@ -280,10 +224,10 @@ export default async function HomePage() {
               <span className="feature-icon">
                 <IconKey />
               </span>
-              <h3>Activation handled</h3>
+              <h3>Set up before handover</h3>
               <p>
-                Buying Microsoft 365 or Adobe? We activate it with you, confirm the term and send
-                the invoice for your records.
+                We finish the Windows or FreeDOS install, run first-boot checks and add your
+                software before the machine leaves the showroom.
               </p>
             </div>
             <div className="feature">
@@ -307,8 +251,7 @@ export default async function HomePage() {
               <h2>Fitting out an office, a studio or a whole team?</h2>
               <p>
                 Tell us the brief and we will put together a quote with fleet pricing, staged
-                delivery and licence management — laptops, docks, monitors and software in one
-                invoice.
+                delivery and setup — laptops, monitors and all-in-ones on one invoice.
               </p>
             </div>
             <div className="cta-actions">

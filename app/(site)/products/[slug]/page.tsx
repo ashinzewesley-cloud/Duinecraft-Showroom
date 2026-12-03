@@ -132,7 +132,7 @@ export default async function ProductPage({ params }: { params: Params }) {
               <IconTruck size={15} /> Tracked delivery in 1–3 working days, nationwide
             </li>
             <li>
-              <IconKey size={15} /> {product.category === "Software" ? "Activation walkthrough included" : "Free setup and first-run checks"}
+              <IconKey size={15} /> Free setup and first-run checks
             </li>
             <li>
               <IconSupport size={15} /> After-sales support on WhatsApp, not a ticket queue

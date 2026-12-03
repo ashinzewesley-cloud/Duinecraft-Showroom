@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "The showroom",
   description:
-    "Browse laptops, peripherals, displays, audio and genuine software licences at Duinecraft Showroom.",
+    "Browse laptops, all-in-one desktops and monitors at Duinecraft Showroom, with prices in naira.",
 };
 
 type SearchParams = Promise<{ category?: string; q?: string }>;
@@ -49,9 +49,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
           <span className="eyebrow">Duinecraft Showroom</span>
           <h1>{heading}</h1>
           <p>
-            {category === "Software"
-              ? "Official licence keys with invoices and activation support — for individuals and for teams."
-              : "Every product below is available in the showroom, with warranty and setup support included."}
+            Every product below is available in the showroom, with warranty and setup support
+            included.
           </p>
         </div>
       </section>

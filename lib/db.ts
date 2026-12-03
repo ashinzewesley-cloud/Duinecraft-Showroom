@@ -1,5 +1,5 @@
 import type { Product, Settings, ThemeState } from "./types";
-import { defaultSettings, seedProducts } from "./seed";
+import { CATALOGUE_VERSION, defaultSettings, seedProducts } from "./seed";
 import { defaultThemeState, resolveTheme } from "./themes";
 import { bindings, ensureSchema } from "./cf";
 
@@ -28,7 +28,7 @@ async function readKey(key: string): Promise<string | null> {
   return row?.value ?? null;
 }
 
-async function writeJson(key: StoreKey, value: unknown): Promise<void> {
+async function writeJson(key: string, value: unknown): Promise<void> {
   await ensureSchema();
   const { DB } = await bindings();
   const next = JSON.stringify(value);
@@ -68,6 +68,32 @@ async function readJson<T>(key: StoreKey, fallback: T): Promise<T> {
   return fallback;
 }
 
+/**
+ * Carries a refreshed price list to the live store. When the catalogue version
+ * changes, the product list is replaced wholesale (old stock is cleared) and
+ * the selling copy is moved onto naira; contact details chosen in the studio
+ * are kept.
+ */
+async function ensureCatalogue(): Promise<void> {
+  await ensureSchema();
+  if ((await readKey("catalogue_version")) === CATALOGUE_VERSION) return;
+
+  const existing = await readJson<Settings>(files.settings, defaultSettings);
+  const settings: Settings = {
+    ...defaultSettings,
+    ...existing,
+    currency: defaultSettings.currency,
+    announcement: defaultSettings.announcement,
+    heroTitle: defaultSettings.heroTitle,
+    heroSubtitle: defaultSettings.heroSubtitle,
+    address: defaultSettings.address,
+  };
+
+  await writeJson(files.products, seedProducts);
+  await writeJson(files.settings, settings);
+  await writeJson("catalogue_version", CATALOGUE_VERSION);
+}
+
 function normaliseProduct(p: Partial<Product>, index = 0): Product {
   const name = (p.name ?? "Untitled product").trim();
   const slugBase =
@@ -80,7 +106,7 @@ function normaliseProduct(p: Partial<Product>, index = 0): Product {
     slug: slugBase,
     name,
     brand: p.brand ?? "",
-    category: p.category ?? "Peripherals",
+    category: p.category ?? "Laptops",
     price: Number.isFinite(Number(p.price)) ? Number(p.price) : 0,
     compareAt:
       p.compareAt === null || p.compareAt === undefined || p.compareAt === ("" as unknown)
@@ -100,6 +126,7 @@ function normaliseProduct(p: Partial<Product>, index = 0): Product {
 }
 
 export async function getProducts(): Promise<Product[]> {
+  await ensureCatalogue();
   const list = await readJson<Product[]>(files.products, seedProducts);
   return list.map((p, i) => normaliseProduct(p, i)).sort((a, b) => a.order - b.order);
 }
@@ -142,6 +169,7 @@ export async function deleteProduct(id: string): Promise<void> {
 }
 
 export async function getSettings(): Promise<Settings> {
+  await ensureCatalogue();
   const saved = await readJson<Partial<Settings>>(files.settings, defaultSettings);
   return { ...defaultSettings, ...saved };
 }
