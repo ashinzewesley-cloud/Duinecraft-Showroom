@@ -3,13 +3,14 @@ import { dell } from "./dell";
 import { hp } from "./hp";
 import { lenovo } from "./lenovo";
 import { others } from "./others";
+import { PRODUCT_IMAGES } from "./images";
 
 /**
  * Bump this whenever the price list is refreshed. `lib/db.ts` compares it with
  * the value stored in D1 and replaces the catalogue when they differ, so a
  * deploy carries the new stock to the live showroom.
  */
-export const CATALOGUE_VERSION = "2026-12-01";
+export const CATALOGUE_VERSION = "2026-12-02";
 
 const groups = [hp, dell, lenovo, others];
 
@@ -26,7 +27,13 @@ export const seedProducts: Product[] = (() => {
       suffix += 1;
     }
     seen.add(slug);
-    list.push({ ...item, id: `p-${slug}`, slug, order: list.length + 1 });
+    list.push({
+      ...item,
+      id: `p-${slug}`,
+      slug,
+      image: PRODUCT_IMAGES[slug] ?? item.image,
+      order: list.length + 1,
+    });
   }
 
   return list;

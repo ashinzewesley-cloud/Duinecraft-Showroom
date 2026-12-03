@@ -17,6 +17,8 @@ export type Draft = {
   featured?: boolean;
   tint?: string;
   slug?: string;
+  /** Path under `public/`, e.g. `/images/products/hp-omen-16.jpg`. Empty shows the tinted tile. */
+  image?: string;
 };
 
 /**
@@ -63,7 +65,7 @@ export function product(draft: Draft): Omit<Product, "order"> {
     category: draft.category,
     price: draft.price,
     compareAt: null,
-    image: "",
+    image: draft.image ?? "",
     tint: draft.tint ?? BRAND_TINT[draft.brand] ?? "#22d3ee",
     summary: draft.summary,
     description:
