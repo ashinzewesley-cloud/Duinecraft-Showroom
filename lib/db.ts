@@ -6,7 +6,7 @@ import { bindings, ensureSchema } from "./cf";
 /**
  * The catalogue lives in D1 (table `store`, one row per document) and uploaded
  * images live in R2. A Worker has no writable disk, so both replace the JSON
- * files and the uploads folder the Docker version used.
+ * files and the uploads folder the earlier Node server used.
  */
 
 const files = {
