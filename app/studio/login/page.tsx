@@ -11,7 +11,7 @@ export const metadata = {
 };
 
 export default async function LoginPage() {
-  if (await isAuthenticated()) redirect("/admin");
+  if (await isAuthenticated()) redirect("/studio");
   const status = twoFactorStatus();
 
   return (

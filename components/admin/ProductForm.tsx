@@ -126,7 +126,7 @@ export default function ProductForm({
       return;
     }
 
-    router.push("/admin/products");
+    router.push("/studio/products");
     router.refresh();
   }
 
@@ -415,7 +415,7 @@ export default function ProductForm({
         <button
           type="button"
           className="btn btn-outline"
-          onClick={() => router.push("/admin/products")}
+          onClick={() => router.push("/studio/products")}
         >
           Cancel
         </button>

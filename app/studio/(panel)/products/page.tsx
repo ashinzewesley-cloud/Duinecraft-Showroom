@@ -15,7 +15,7 @@ export default async function AdminProductsPage() {
           <h1>Products</h1>
           <p>Update prices, imagery, stock and visibility. Changes are saved instantly.</p>
         </div>
-        <Link className="btn btn-primary btn-sm" href="/admin/products/new">
+        <Link className="btn btn-primary btn-sm" href="/studio/products/new">
           <IconPlus /> Add product
         </Link>
       </div>

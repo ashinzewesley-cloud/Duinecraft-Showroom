@@ -105,7 +105,7 @@ export default function LoginForm({ delivery }: { delivery: Delivery }) {
     }
 
     setNotice("Verified — opening the admin panel.");
-    router.push("/admin");
+    router.push("/studio");
     router.refresh();
   }
 

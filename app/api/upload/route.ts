@@ -1,12 +1,14 @@
-import { promises as fs } from "fs";
-import path from "path";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api";
-import { UPLOADS_DIR } from "@/lib/db";
+import { bindings } from "@/lib/cf";
 
 const ALLOWED = ["jpg", "jpeg", "png", "webp", "avif", "gif"];
 const MAX_BYTES = 8 * 1024 * 1024;
 
+/**
+ * Stores an admin-uploaded image in R2 and returns the URL the product form
+ * should save. `/uploads/[name]` serves it back.
+ */
 export async function POST(request: Request) {
   const guard = await requireAdmin();
   if (guard) return guard;
@@ -29,16 +31,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Use a JPG, PNG, WEBP, AVIF or GIF image." }, { status: 400 });
   }
 
-  const base = file.name
-    .replace(/\.[^.]+$/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48) || "product";
+  const base =
+    file.name
+      .replace(/\.[^.]+$/, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "product";
 
   const filename = `${Date.now()}-${base}.${ext}`;
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
-  await fs.writeFile(path.join(UPLOADS_DIR, filename), Buffer.from(await file.arrayBuffer()));
+  const bytes = await file.arrayBuffer();
+
+  const { FILES } = await bindings();
+  await FILES.put(`uploads/${filename}`, bytes, {
+    httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
+  });
 
   return NextResponse.json({ url: `/uploads/${filename}` });
 }

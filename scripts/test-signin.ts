@@ -36,7 +36,7 @@ async function post(path: string, body: unknown) {
 async function main() {
   console.log(`Testing ${base}\n`);
 
-  const loginPage = await fetch(`${base}/login`);
+  const loginPage = await fetch(`${base}/studio/login`);
   check("sign-in page loads", loginPage.status === 200, `HTTP ${loginPage.status}`);
 
   const wrongPassword = await post("/api/login", { password: `${password}-nope` });
@@ -89,10 +89,10 @@ async function main() {
   check("correct code signs in", stepTwo.response.ok && cookie.includes("duinecraft_admin="), `HTTP ${stepTwo.response.status}`);
 
   const session = cookie.split(";")[0] ?? "";
-  const admin = await fetch(`${base}/admin`, { headers: { cookie: session }, redirect: "manual" });
+  const admin = await fetch(`${base}/studio`, { headers: { cookie: session }, redirect: "manual" });
   check("admin panel opens with the session", admin.status === 200, `HTTP ${admin.status}`);
 
-  const anonymous = await fetch(`${base}/admin`, { redirect: "manual" });
+  const anonymous = await fetch(`${base}/studio`, { redirect: "manual" });
   check("admin panel is closed without it", anonymous.status === 307, `HTTP ${anonymous.status}`);
 
   const replay = await post("/api/login/verify", { challengeId, code });

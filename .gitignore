@@ -12,3 +12,7 @@ data/*.bak
 *.tsbuildinfo
 .freebuff/
 .cloud-attachments/
+.secrets/
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/

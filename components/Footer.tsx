@@ -74,9 +74,6 @@ export default function Footer({ settings }: { settings: Settings }) {
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} Duinecraft Showroom. All rights reserved.</span>
           <span className="foot-note">{settings.footerNote}</span>
-          <Link href="/admin" style={{ opacity: 0.7 }}>
-            Admin
-          </Link>
         </div>
       </div>
     </footer>

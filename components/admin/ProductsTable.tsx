@@ -204,7 +204,7 @@ function Row({
       </td>
       <td>
         <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-          <Link className="btn btn-outline btn-sm" href={`/admin/products/${product.id}`}>
+          <Link className="btn btn-outline btn-sm" href={`/studio/products/${product.id}`}>
             Edit
           </Link>
           <button type="button" className="btn btn-outline btn-sm" onClick={onDelete}>

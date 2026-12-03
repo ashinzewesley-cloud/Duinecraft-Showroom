@@ -9,7 +9,7 @@ import {
 } from "@/lib/otp";
 
 export async function POST(request: Request) {
-  const wait = passwordRetryAfter(request);
+  const wait = await passwordRetryAfter(request);
   if (wait > 0) {
     return NextResponse.json(
       { error: `Too many attempts. Try again in ${wait}s.` },
@@ -20,11 +20,11 @@ export async function POST(request: Request) {
   const body = await readJson(request);
 
   if (!checkPassword(String(body.password ?? ""))) {
-    registerPasswordFailure(request);
+    await registerPasswordFailure(request);
     return NextResponse.json({ error: "That password is not correct." }, { status: 401 });
   }
 
-  clearPasswordFailures(request);
+  await clearPasswordFailures(request);
 
   const challenge = await startChallenge();
   if (!challenge.ok) {

@@ -1,13 +1,13 @@
-import { promises as fs } from "fs";
-import path from "path";
 import type { Product, Settings, ThemeState } from "./types";
 import { defaultSettings, seedProducts } from "./seed";
 import { defaultThemeState, resolveTheme } from "./themes";
+import { bindings, ensureSchema } from "./cf";
 
-export const DATA_DIR = process.env.DUINECRAFT_DATA_DIR ?? path.join(process.cwd(), "data");
-
-export const UPLOADS_DIR =
-  process.env.DUINECRAFT_UPLOADS_DIR ?? path.join(process.cwd(), "public", "uploads");
+/**
+ * The catalogue lives in D1 (table `store`, one row per document) and uploaded
+ * images live in R2. A Worker has no writable disk, so both replace the JSON
+ * files and the uploads folder the Docker version used.
+ */
 
 const files = {
   products: "products.json",
@@ -15,50 +15,57 @@ const files = {
   theme: "theme.json",
 } as const;
 
-async function readJson<T>(file: string, fallback: T): Promise<T> {
-  const target = path.join(DATA_DIR, file);
-  try {
-    const raw = await fs.readFile(target, "utf8");
-    return JSON.parse(raw) as T;
-  } catch {
-    // A half-written or corrupt file should never silently wipe edits made in
-    // the admin panel, so try the last good snapshot before re-seeding.
+type StoreKey = (typeof files)[keyof typeof files];
+type ValueRow = { value: string };
+
+const UPSERT =
+  "INSERT INTO store (key, value, updated_at) VALUES (?1, ?2, ?3) " +
+  "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at";
+
+async function readKey(key: string): Promise<string | null> {
+  const { DB } = await bindings();
+  const row = await DB.prepare("SELECT value FROM store WHERE key = ?1").bind(key).first<ValueRow>();
+  return row?.value ?? null;
+}
+
+async function writeJson(key: StoreKey, value: unknown): Promise<void> {
+  await ensureSchema();
+  const { DB } = await bindings();
+  const next = JSON.stringify(value);
+  const now = Date.now();
+  const previous = await readKey(key);
+  const statements = [DB.prepare(UPSERT).bind(key, next, now)];
+  if (previous !== null) {
+    statements.push(DB.prepare(UPSERT).bind(`${key}.bak`, previous, now));
+  }
+  await DB.batch(statements);
+}
+
+async function readJson<T>(key: StoreKey, fallback: T): Promise<T> {
+  await ensureSchema();
+
+  const stored = await readKey(key);
+  if (stored !== null) {
     try {
-      const backup = await fs.readFile(path.join(DATA_DIR, `${file}.bak`), "utf8");
-      const recovered = JSON.parse(backup) as T;
-      await writeJson(file, recovered);
-      return recovered;
+      return JSON.parse(stored) as T;
     } catch {
-      await writeJson(file, fallback);
-      return fallback;
+      // Fall through: a damaged document must not wipe edits made in admin.
     }
   }
-}
 
-async function writeJsonNow(file: string, value: unknown): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const target = path.join(DATA_DIR, file);
-  const backup = path.join(DATA_DIR, `${file}.bak`);
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
-  try {
-    await fs.copyFile(target, backup);
-  } catch {
-    // First write: there is nothing to back up yet.
+  const backup = await readKey(`${key}.bak`);
+  if (backup !== null) {
+    try {
+      const recovered = JSON.parse(backup) as T;
+      await writeJson(key, recovered);
+      return recovered;
+    } catch {
+      // Fall through to the seed.
+    }
   }
-  await fs.rename(tmp, target);
-}
 
-// Serialise writes so two saves in quick succession cannot interleave.
-let writeChain: Promise<unknown> = Promise.resolve();
-
-function writeJson(file: string, value: unknown): Promise<void> {
-  const run = writeChain.then(
-    () => writeJsonNow(file, value),
-    () => writeJsonNow(file, value),
-  );
-  writeChain = run.catch(() => undefined);
-  return run;
+  await writeJson(key, fallback);
+  return fallback;
 }
 
 function normaliseProduct(p: Partial<Product>, index = 0): Product {

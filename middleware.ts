@@ -2,8 +2,22 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+// The admin lives on its own, unlinked path. The old public paths are gone so
+// nobody stumbles into the sign-in from the storefront or an old bookmark.
+const RETIRED = (pathname: string) =>
+  pathname === "/login" ||
+  pathname === "/admin" ||
+  pathname.startsWith("/admin/");
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (RETIRED(pathname)) {
+    return new NextResponse("Not found", {
+      status: 404,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
 
   if (MUTATING.has(request.method)) {
     const origin = request.headers.get("origin");
@@ -25,11 +39,7 @@ export function middleware(request: NextRequest) {
 
   const response = NextResponse.next();
 
-  if (
-    pathname.startsWith("/admin") ||
-    pathname.startsWith("/api") ||
-    pathname === "/login"
-  ) {
+  if (pathname.startsWith("/studio") || pathname.startsWith("/api")) {
     response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
@@ -38,5 +48,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/:path*", "/login"],
+  matcher: ["/studio/:path*", "/api/:path*", "/admin", "/admin/:path*", "/login"],
 };

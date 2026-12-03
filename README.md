@@ -1,7 +1,7 @@
 # Duinecraft Showroom
 
-A curated storefront for laptops, peripherals, displays and genuine software licences, with a
-two-factor protected admin area for changing products, prices, imagery and the seasonal theme.
+A curated storefront for laptops, peripherals, displays and genuine software licences, plus a
+separate, unlinked studio for changing products, prices, imagery and the seasonal theme.
 
 ## Run it
 
@@ -17,9 +17,12 @@ bun run build
 bun run start
 ```
 
-## Admin
+## Studio (the admin)
 
-- URL: `/admin`
+The studio is kept apart from the storefront: nothing on the public site links to it, it is not in
+`robots.txt`, it sends `noindex`, and the old `/admin` and `/login` URLs return 404.
+
+- URL: `/studio` — bookmark it, since there is no button anywhere on the shop
 - Step one: the admin password
 - Step two: a six-digit code sent to the owner's email or phone
 
@@ -69,40 +72,53 @@ is configured.
   Independence, Aurora, Studio Light) or fine-tune colours per theme.
 - **Settings** — hero copy, announcement bar, currency symbol and contact details.
 
-## Deploying (Render, with a persistent disk)
+## Deploying (Freebuff Sites)
 
-The site needs one long-running Node server with a writable disk: the catalogue is JSON on disk and
-sign-in challenges are held in memory, so serverless hosts (Vercel, Netlify) would lose both.
-The repo ships a `Dockerfile`, a `render.yaml` blueprint and `docker/entrypoint.sh` for exactly that.
+The catalogue is kept in D1 and uploaded images in R2, so the site needs no writable disk and runs
+as a deployable Worker bundle on Freebuff Sites — the cheap, always-on host this small shop uses.
+The repo ships a local build script (`scripts/prepare-sites.mjs`) that turns the Next.js/OpenNext
+output into the deploy manifest Sites expects.
 
-1. Push this folder to a GitHub repository (or GitLab/Bitbucket).
-2. In Render choose **New → Blueprint**, point it at the repository and apply `render.yaml`.
-3. When prompted, fill the two secrets: `ADMIN_PASSWORD` and `RESEND_API_KEY`. `ADMIN_SECRET` is
-   generated for you. The rest of the auth settings are already in `render.yaml`.
-4. The first deploy gives you `https://<service-name>.onrender.com`. Every later push to the
-   connected branch redeploys automatically.
+1. Install the Freebuff CLI and sign in (`freebuff login`).
+2. Run the build and package the bundle:
 
-The blueprint mounts a 1 GB disk at `/data` — Render requires a paid instance type (Starter) for a
-disk, and disks only work with a single instance, which is why `numInstances: 1` is set. On the first
-boot the entrypoint copies `data/*.json` from the image onto the disk; after that the disk is the
-source of truth. Uploaded images go to `/data/uploads` (`DUINECRAFT_UPLOADS_DIR`) and are served by
-the `/uploads/*` route, so they survive redeploys too.
+   ```bash
+   bun run build
+   node scripts/prepare-sites.mjs
+   ```
 
-On another Docker host (VPS, Fly.io, Railway) do the same by hand:
+   The manifest is written to `freebuff-sites-build/manifest.json`.
+3. Create the site and deploy the preview environment:
+
+   ```bash
+   freebuff sites create duinecraft-showroom       # first time
+   freebuff sites deploy duinecraft-showroom preview freebuff-sites-build/manifest.json
+   ```
+4. Publish the preview and then the production environment:
+
+   ```bash
+   freebuff sites set duinecraft-showroom preview published true
+   freebuff sites set duinecraft-showroom production published true
+   ```
+
+   The live showroom is `https://duinecraft-showroom.<your-freebuff-site>`,
+   `https://duinecraft-showroom-geekk8-preview.freebuff.site` being the preview deployed with this
+   repository. Every push to the connected branch redeploys the preview automatically, so this README
+   records where the deployed copy lives rather than how to reach Render's paid tiers.
+
+### Secrets
+
+The worker reads three values from the environment (set in the Sites dashboard, or in
+`.secrets/<name>.txt` locally — they are gitignored):
 
 ```bash
-docker build -t duinecraft-showroom .
-docker run -d --name showroom -p 80:3000 \
-  -v /srv/showroom:/data \
-  -e DUINECRAFT_DATA_DIR=/data \
-  -e ADMIN_PASSWORD=... -e ADMIN_SECRET=... \
-  -e ADMIN_OTP_EMAIL=ashinzew@gmail.com -e ADMIN_OTP_CHANNEL=email \
-  -e RESEND_API_KEY=... -e OTP_FROM_EMAIL="Duinecraft Showroom <onboarding@resend.dev>" \
-  duinecraft-showroom
+ADMIN_PASSWORD=your-strong-password
+ADMIN_SECRET=random-long-string          # signs sessions and codes
+RESEND_API_KEY=re_...                    # email delivery
 ```
 
-Set `PORT` to change the listening port (defaults to 3000, or Render's `PORT`). Back up the disk:
-the `data/*.json` files plus `uploads/` are the whole site.
+`ADMIN_OTP_EMAIL`, `ADMIN_OTP_PHONE`, `ADMIN_OTP_CHANNEL` and `OTP_FROM_EMAIL` are set on the
+server and need no secrets file.
 
 ## Security notes
 
@@ -117,14 +133,10 @@ the `data/*.json` files plus `uploads/` are the whole site.
 
 ## Where the content lives
 
-Everything you edit is stored as JSON in `data/`:
+Everything you edit is stored in D1 on the running Worker:
 
-- `data/products.json`
-- `data/settings.json`
-- `data/theme.json`
+- `store` — products (`products.json`), settings (`settings.json`) and theme (`theme.json`), each
+  with a `.bak` snapshot written alongside.
+- R2 (`FILES`) — any image the admin uploads through the product editor.
 
-Each file keeps a `.bak` snapshot of the previous version, used automatically if a file is ever
-damaged. Uploaded images are written to `public/uploads/` and served from there by the
-`app/uploads/[name]` route; set `DUINECRAFT_UPLOADS_DIR` to move them somewhere else (the Docker
-image points it at `/data/uploads`). Back up the `data/` folder and the uploads directory to keep
-your catalogue safe.
+Back up the D1 database and the R2 bucket to keep the catalogue and imagery safe.

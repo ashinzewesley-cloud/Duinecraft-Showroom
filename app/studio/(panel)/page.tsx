@@ -22,7 +22,7 @@ export default async function AdminOverview() {
           <h1>Overview</h1>
           <p>Everything you change here goes live on the showroom immediately.</p>
         </div>
-        <Link className="btn btn-primary btn-sm" href="/admin/products/new">
+        <Link className="btn btn-primary btn-sm" href="/studio/products/new">
           <IconPlus /> Add product
         </Link>
       </div>
@@ -87,7 +87,7 @@ export default async function AdminOverview() {
               <h2>Recently added</h2>
               <p>Newest products in the catalogue</p>
             </div>
-            <Link className="link-arrow" href="/admin/products">
+            <Link className="link-arrow" href="/studio/products">
               Manage all <IconArrow size={13} />
             </Link>
           </div>
@@ -123,7 +123,7 @@ export default async function AdminOverview() {
                     <td>{product.category}</td>
                     <td>{formatPrice(product.price, settings.currency)}</td>
                     <td style={{ textAlign: "right" }}>
-                      <Link className="btn btn-outline btn-sm" href={`/admin/products/${product.id}`}>
+                      <Link className="btn btn-outline btn-sm" href={`/studio/products/${product.id}`}>
                         Edit
                       </Link>
                     </td>
@@ -135,13 +135,13 @@ export default async function AdminOverview() {
         </div>
 
         <div className="stat-cards">
-          <Link className="stat-card" href="/admin/theme" style={{ color: "inherit" }}>
+          <Link className="stat-card" href="/studio/theme" style={{ color: "inherit" }}>
             <IconPalette size={18} />
             <span style={{ display: "block", marginTop: 10 }}>Theme</span>
             <strong style={{ fontSize: "1.1rem" }}>Switch shop style</strong>
             <small>Seasonal palettes for every festivity</small>
           </Link>
-          <Link className="stat-card" href="/admin/settings" style={{ color: "inherit" }}>
+          <Link className="stat-card" href="/studio/settings" style={{ color: "inherit" }}>
             <IconSettings size={18} />
             <span style={{ display: "block", marginTop: 10 }}>Settings</span>
             <strong style={{ fontSize: "1.1rem" }}>Store details</strong>

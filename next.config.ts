@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+
+// Gives `next dev` the same D1 and R2 bindings the deployed Worker gets.
+initOpenNextCloudflareForDev({ configPath: "./freebuff.wrangler.jsonc" });
 
 const isDev = process.env.NODE_ENV !== "production";
 

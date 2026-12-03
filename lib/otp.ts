@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { bindings, ensureSchema } from "./cf";
 
 /**
  * Two-factor sign-in for the showroom admin.
@@ -6,6 +7,9 @@ import crypto from "node:crypto";
  * The password step only produces a challenge. A six-digit code is then sent to
  * the owner's email (Resend) or phone (Termii) and the session cookie is only
  * issued once that code is verified.
+ *
+ * Challenges and rate-limit counters live in D1: a Worker isolate can be
+ * recycled at any moment, so in-memory state would lose a code mid-sign-in.
  */
 
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -31,22 +35,15 @@ export type Challenge = {
   lastSentAt: number;
 };
 
-type Bucket = { count: number; resetAt: number };
-
-type Store = {
-  challenges: Map<string, Challenge>;
-  buckets: Map<string, Bucket>;
+type ChallengeRow = {
+  code_hash: string;
+  expires_at: number;
+  attempts: number;
+  sends: number;
+  last_sent_at: number;
 };
 
-const STORE_KEY = "__duinecraftAuthStore";
-
-function store(): Store {
-  const bag = globalThis as unknown as Record<string, Store | undefined>;
-  if (!bag[STORE_KEY]) {
-    bag[STORE_KEY] = { challenges: new Map(), buckets: new Map() };
-  }
-  return bag[STORE_KEY]!;
-}
+type LimitRow = { count: number; reset_at: number };
 
 function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
@@ -54,37 +51,96 @@ function clientIp(request: Request): string {
   return request.headers.get("x-real-ip") ?? "local";
 }
 
-function secondsLeft(bucket: Bucket | undefined): number {
+function secondsLeft(bucket: LimitRow | null): number {
   if (!bucket) return 0;
-  const left = bucket.resetAt - Date.now();
+  const left = bucket.reset_at - Date.now();
   return left > 0 ? Math.ceil(left / 1000) : 0;
 }
 
-function bump(key: string, windowMs: number): void {
-  const buckets = store().buckets;
+async function limitRow(key: string): Promise<LimitRow | null> {
+  const { DB } = await bindings();
+  return DB.prepare("SELECT count, reset_at FROM limits WHERE key = ?1").bind(key).first<LimitRow>();
+}
+
+async function bump(key: string, windowMs: number): Promise<void> {
+  await ensureSchema();
+  const { DB } = await bindings();
   const now = Date.now();
-  const existing = buckets.get(key);
-  if (!existing || existing.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
+  const existing = await limitRow(key);
+  if (!existing || existing.reset_at <= now) {
+    await DB.prepare(
+      "INSERT INTO limits (key, count, reset_at) VALUES (?1, ?2, ?3) " +
+        "ON CONFLICT(key) DO UPDATE SET count = excluded.count, reset_at = excluded.reset_at",
+    )
+      .bind(key, 1, now + windowMs)
+      .run();
     return;
   }
-  existing.count += 1;
+  await DB.prepare("UPDATE limits SET count = count + 1 WHERE key = ?1").bind(key).run();
+}
+
+async function clearLimit(key: string): Promise<void> {
+  const { DB } = await bindings();
+  await DB.prepare("DELETE FROM limits WHERE key = ?1").bind(key).run();
+}
+
+async function readChallenge(id: string): Promise<Challenge | null> {
+  const { DB } = await bindings();
+  const row = await DB.prepare(
+    "SELECT code_hash, expires_at, attempts, sends, last_sent_at FROM challenges WHERE id = ?1",
+  )
+    .bind(id)
+    .first<ChallengeRow>();
+  if (!row) return null;
+  return {
+    codeHash: row.code_hash,
+    expiresAt: row.expires_at,
+    attempts: row.attempts,
+    sends: row.sends,
+    lastSentAt: row.last_sent_at,
+  };
+}
+
+async function saveChallenge(id: string, challenge: Challenge): Promise<void> {
+  await ensureSchema();
+  const { DB } = await bindings();
+  await DB.prepare(
+    "INSERT INTO challenges (id, code_hash, expires_at, attempts, sends, last_sent_at) " +
+      "VALUES (?1, ?2, ?3, ?4, ?5, ?6) " +
+      "ON CONFLICT(id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, " +
+      "attempts = excluded.attempts, sends = excluded.sends, last_sent_at = excluded.last_sent_at",
+  )
+    .bind(
+      id,
+      challenge.codeHash,
+      challenge.expiresAt,
+      challenge.attempts,
+      challenge.sends,
+      challenge.lastSentAt,
+    )
+    .run();
+}
+
+async function deleteChallenge(id: string): Promise<void> {
+  const { DB } = await bindings();
+  await DB.prepare("DELETE FROM challenges WHERE id = ?1").bind(id).run();
 }
 
 /* ------------------------------------------------------------ password */
 
-export function passwordRetryAfter(request: Request): number {
-  const bucket = store().buckets.get(`pw:${clientIp(request)}`);
+export async function passwordRetryAfter(request: Request): Promise<number> {
+  await ensureSchema();
+  const bucket = await limitRow(`pw:${clientIp(request)}`);
   if (!bucket || bucket.count < PASSWORD_TRIES) return 0;
   return secondsLeft(bucket);
 }
 
-export function registerPasswordFailure(request: Request): void {
-  bump(`pw:${clientIp(request)}`, PASSWORD_WINDOW_MS);
+export async function registerPasswordFailure(request: Request): Promise<void> {
+  await bump(`pw:${clientIp(request)}`, PASSWORD_WINDOW_MS);
 }
 
-export function clearPasswordFailures(request: Request): void {
-  store().buckets.delete(`pw:${clientIp(request)}`);
+export async function clearPasswordFailures(request: Request): Promise<void> {
+  await clearLimit(`pw:${clientIp(request)}`);
 }
 
 /* ------------------------------------------------------------ delivery */
@@ -230,6 +286,7 @@ async function issueCode(
   challenge.expiresAt = Date.now() + CODE_TTL_MS;
   challenge.attempts = 0;
   challenge.lastSentAt = Date.now();
+  await saveChallenge(id, challenge);
 
   if (!config.configured) {
     console.warn(`\n[auth] Two-factor is in development mode. Sign-in code: ${code}\n`);
@@ -268,7 +325,8 @@ export async function startChallenge(): Promise<StartResult> {
     };
   }
 
-  pruneChallenges();
+  await ensureSchema();
+  await pruneChallenges();
 
   const id = randomId();
   const code = newCode();
@@ -279,11 +337,10 @@ export async function startChallenge(): Promise<StartResult> {
     sends: 1,
     lastSentAt: Date.now(),
   };
-  store().challenges.set(id, challenge);
 
   const failure = await issueCode(config, id, challenge, code);
   if (failure) {
-    store().challenges.delete(id);
+    await deleteChallenge(id);
     return { ok: false, status: 502, error: failure };
   }
 
@@ -297,12 +354,14 @@ export async function startChallenge(): Promise<StartResult> {
 }
 
 export async function resendChallenge(challengeId: string): Promise<StartResult> {
-  const challenge = store().challenges.get(challengeId);
+  await ensureSchema();
+
+  const challenge = await readChallenge(challengeId);
   if (!challenge) {
     return { ok: false, status: 410, error: "That sign-in attempt expired. Start again." };
   }
   if (challenge.expiresAt <= Date.now()) {
-    store().challenges.delete(challengeId);
+    await deleteChallenge(challengeId);
     return { ok: false, status: 410, error: "That code expired. Start again." };
   }
   if (challenge.sends >= MAX_SENDS_PER_CHALLENGE) {
@@ -338,7 +397,10 @@ export async function verifyChallenge(
   challengeId: string,
   code: string,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const throttled = store().buckets.get(`verify:${clientIp(request)}`);
+  await ensureSchema();
+
+  const throttleKey = `verify:${clientIp(request)}`;
+  const throttled = await limitRow(throttleKey);
   if (throttled && throttled.count >= VERIFY_TRIES) {
     return {
       ok: false,
@@ -346,18 +408,18 @@ export async function verifyChallenge(
       error: `Too many attempts. Try again in ${secondsLeft(throttled)}s.`,
     };
   }
-  bump(`verify:${clientIp(request)}`, VERIFY_WINDOW_MS);
+  await bump(throttleKey, VERIFY_WINDOW_MS);
 
-  const challenge = store().challenges.get(challengeId);
+  const challenge = await readChallenge(challengeId);
   if (!challenge) {
     return { ok: false, status: 410, error: "That sign-in attempt expired. Start again." };
   }
   if (challenge.expiresAt <= Date.now()) {
-    store().challenges.delete(challengeId);
+    await deleteChallenge(challengeId);
     return { ok: false, status: 410, error: "That code expired. Start again." };
   }
   if (challenge.attempts >= MAX_ATTEMPTS) {
-    store().challenges.delete(challengeId);
+    await deleteChallenge(challengeId);
     return { ok: false, status: 429, error: "Too many wrong codes. Start again." };
   }
 
@@ -374,9 +436,10 @@ export async function verifyChallenge(
     challenge.attempts += 1;
     const left = MAX_ATTEMPTS - challenge.attempts;
     if (left <= 0) {
-      store().challenges.delete(challengeId);
+      await deleteChallenge(challengeId);
       return { ok: false, status: 429, error: "Too many wrong codes. Start again." };
     }
+    await saveChallenge(challengeId, challenge);
     return {
       ok: false,
       status: 401,
@@ -384,15 +447,17 @@ export async function verifyChallenge(
     };
   }
 
-  store().challenges.delete(challengeId);
-  store().buckets.delete(`verify:${clientIp(request)}`);
+  await deleteChallenge(challengeId);
+  await clearLimit(throttleKey);
   return { ok: true };
 }
 
-/** Housekeeping so the in-memory store cannot grow without bound. */
-function pruneChallenges(): void {
+/** Housekeeping so expired challenges and counters cannot accumulate. */
+async function pruneChallenges(): Promise<void> {
+  const { DB } = await bindings();
   const now = Date.now();
-  for (const [id, challenge] of store().challenges) {
-    if (challenge.expiresAt + 60_000 < now) store().challenges.delete(id);
-  }
+  await DB.batch([
+    DB.prepare("DELETE FROM challenges WHERE expires_at + 60000 < ?1").bind(now),
+    DB.prepare("DELETE FROM limits WHERE reset_at < ?1").bind(now),
+  ]);
 }

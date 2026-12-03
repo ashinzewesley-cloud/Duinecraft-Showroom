@@ -13,7 +13,7 @@ export default function LogoutButton() {
       style={{ justifyContent: "flex-start", paddingLeft: 0 }}
       onClick={async () => {
         await fetch("/api/logout", { method: "POST" });
-        router.push("/login");
+        router.push("/studio/login");
         router.refresh();
       }}
     >
