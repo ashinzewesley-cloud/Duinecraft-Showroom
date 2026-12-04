@@ -50,5 +50,38 @@
         "DOShardedTagCache"
       ]
     }
-  ]
+  ],
+  "env": {
+    "preview": {
+      "name": "duinecraft-showroom-preview",
+      "compatibility_date": "2026-10-01",
+      "compatibility_flags": [
+        "nodejs_compat",
+        "global_fetch_strictly_public",
+        "enable_ctx_exports"
+      ],
+      "assets": {
+        "directory": "freebuff-sites-build/assets",
+        "binding": "ASSETS",
+        "run_worker_first": true
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "freebuff-next-db-preview",
+          "database_id": "00000000-0000-0000-0000-000000000002"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "NEXT_INC_CACHE_R2_BUCKET",
+          "bucket_name": "freebuff-next-cache-preview"
+        },
+        {
+          "binding": "FILES",
+          "bucket_name": "freebuff-next-files-preview"
+        }
+      ]
+    }
+  }
 }

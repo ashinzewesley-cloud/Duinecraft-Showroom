@@ -1,11 +1,12 @@
 import Link from "next/link";
 import Brand from "./Brand";
 import type { Settings } from "@/lib/types";
-import { whatsappHref } from "@/lib/site";
-import { IconWhatsapp } from "./Icons";
+import { facebookHref, instagramHref, whatsappHref } from "@/lib/site";
+import { IconFacebook, IconInstagram, IconWhatsapp } from "./Icons";
 
 const NAV = [
   { href: "/products", label: "Showroom" },
+  { href: "/assistant", label: "Comparer" },
   { href: "/products?category=Laptops", label: "Laptops" },
   { href: "/products?category=Desktops", label: "Desktops" },
   { href: "/products?category=Monitors", label: "Monitors" },
@@ -34,6 +35,26 @@ export default function Header({ settings }: { settings: Settings }) {
           </nav>
 
           <div className="header-actions">
+            <a
+              className="btn btn-outline btn-sm social-icon-btn"
+              href={instagramHref(settings.instagram)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Instagram"
+              title="Instagram"
+            >
+              <IconInstagram />
+            </a>
+            <a
+              className="btn btn-outline btn-sm social-icon-btn"
+              href={facebookHref(settings.facebook)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Facebook"
+              title="Facebook"
+            >
+              <IconFacebook />
+            </a>
             <a className="btn btn-outline btn-sm" href={wa} target="_blank" rel="noreferrer">
               <IconWhatsapp /> WhatsApp
             </a>
@@ -50,6 +71,7 @@ export default function Header({ settings }: { settings: Settings }) {
                   {item.label}
                 </Link>
               ))}
+              <Link href="/assistant">Comparer</Link>
               <a href={wa} target="_blank" rel="noreferrer">
                 WhatsApp us
               </a>

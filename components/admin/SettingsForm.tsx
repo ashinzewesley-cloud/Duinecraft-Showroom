@@ -148,13 +148,26 @@ export default function SettingsForm({ settings }: { settings: Settings }) {
               />
             </div>
             <div className="field">
-              <label htmlFor="instagram">Instagram URL</label>
+              <label htmlFor="instagram">Instagram handle or URL</label>
               <input
                 id="instagram"
                 className="input"
                 value={form.instagram}
                 onChange={(event) => set("instagram", event.target.value)}
+                placeholder="@duinecraft-showroom"
               />
+              <span className="hint">Shown beside the WhatsApp call to action and in the footer.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="facebook">Facebook page or URL</label>
+              <input
+                id="facebook"
+                className="input"
+                value={form.facebook}
+                onChange={(event) => set("facebook", event.target.value)}
+                placeholder="@duinecraftshowroom"
+              />
+              <span className="hint">Shown beside the WhatsApp call to action and in the footer.</span>
             </div>
             <div className="field span-2">
               <label htmlFor="footerNote">Footer note</label>

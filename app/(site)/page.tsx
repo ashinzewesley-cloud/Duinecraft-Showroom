@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { getSettings, getVisibleProducts } from "@/lib/db";
 import { formatPrice } from "@/lib/format";
-import { categoryHref, sortCategories, whatsappHref } from "@/lib/site";
+import { categoryHref, facebookHref, instagramHref, sortCategories, whatsappHref } from "@/lib/site";
 import ProductCard, { SoftwareTile } from "@/components/ProductCard";
 import {
   IconArrow,
   IconCheck,
+  IconFacebook,
   IconGrid,
+  IconInstagram,
   IconKey,
   IconLaptop,
   IconMonitor,
@@ -68,9 +70,25 @@ export default async function HomePage() {
             <p className="hero-sub">{settings.heroSubtitle}</p>
 
             <div className="hero-actions">
-              <Link className="btn btn-primary" href="/products">
-                Explore the showroom <IconArrow />
-              </Link>
+              <a className="btn btn-primary" href={wa} target="_blank" rel="noreferrer">
+                <IconWhatsapp /> Order on WhatsApp
+              </a>
+              <a
+                className="btn btn-outline btn-instagram"
+                href={instagramHref(settings.instagram)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <IconInstagram /> Instagram
+              </a>
+              <a
+                className="btn btn-outline btn-facebook"
+                href={facebookHref(settings.facebook)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <IconFacebook /> Facebook
+              </a>
               <Link className="btn btn-outline" href="/products?category=Monitors">
                 <IconMonitor /> Shop monitors
               </Link>

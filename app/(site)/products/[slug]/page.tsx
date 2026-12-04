@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getProductBySlug, getSettings, getVisibleProducts } from "@/lib/db";
 import { formatPrice } from "@/lib/format";
-import { whatsappHref } from "@/lib/site";
+import { whatsappHref, instagramHref, facebookHref } from "@/lib/site";
+import { specChips } from "@/lib/specs";
 import ProductCard, { SoftwareTile } from "@/components/ProductCard";
-import {
-  IconArrow,
+import { IconArrow,
   IconCheck,
+  IconFacebook,
+  IconInstagram,
   IconKey,
   IconShield,
   IconSupport,
@@ -43,6 +45,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   if (!product) notFound();
 
   const currency = settings.currency;
+  const highlights = specChips(product, 4);
   const related = all
     .filter((p) => p.id !== product.id && p.category === product.category)
     .slice(0, 3);
@@ -90,6 +93,14 @@ export default async function ProductPage({ params }: { params: Params }) {
           <h1>{product.name}</h1>
           <p className="pdp-summary">{product.summary}</p>
 
+          {highlights.length ? (
+            <ul className="pdp-spec-strip">
+              {highlights.map((chip) => (
+                <li key={chip}>{chip}</li>
+              ))}
+            </ul>
+          ) : null}
+
           <div className="pdp-price">
             <span className="price">{formatPrice(product.price, currency)}</span>
             {product.compareAt ? (
@@ -115,6 +126,22 @@ export default async function ProductPage({ params }: { params: Params }) {
               <IconWhatsapp /> Order on WhatsApp
             </a>
             <div className="pdp-actions-row">
+              <a
+                className="btn btn-outline btn-instagram"
+                href={instagramHref(settings.instagram)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <IconInstagram /> Instagram
+              </a>
+              <a
+                className="btn btn-outline btn-facebook"
+                href={facebookHref(settings.facebook)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <IconFacebook /> Facebook
+              </a>
               <a className="btn btn-outline" href={mailto}>
                 Email an enquiry
               </a>

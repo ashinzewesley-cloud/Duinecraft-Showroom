@@ -1,22 +1,28 @@
 /**
- * Finds a genuine product photo for each featured catalogue entry and saves it
+ * Finds a genuine product photo for every entry in the catalogue and saves it
  * under `public/images/products/`.
  *
  * There is no product-image API available, so this walks the open web: it asks
- * DuckDuckGo's HTML endpoint for the model name, opens the first few results
- * that look like a product page, and keeps the `og:image` / JSON-LD image the
- * page publishes for itself. Manufacturer press images and retailer packshots
- * are the same photography the model is sold with, so they are the honest
- * pictures to show next to a price.
+ * DuckDuckGo's HTML endpoint for the model name (or its part number), opens the
+ * results that look like product pages, and keeps the `og:image` / JSON-LD image
+ * the page publishes for itself. Manufacturer press images and retailer
+ * packshots are the same photography the model is sold with, so they are the
+ * honest pictures to show next to a price.
  *
- * Run with:  bun scripts/fetch-product-images.mjs [slug ...]
+ * A page only counts when its own title or URL carries the model code taken
+ * from the catalogue name (`16-bu0305dx`, `CF8G0UC`, `DX13260`, `16IRX9H`), so a
+ * family render of a different machine is rejected. Where no code exists the
+ * page has to name the brand and the model number.
  *
- * Without arguments it fetches every featured product that has no image yet.
- * The script prints what it saved; the matched URL goes into
- * `lib/catalogue/*.ts` by hand (or via `--json`) so the build stays static.
+ * Run with:  bun scripts/fetch-product-images.mjs [--force] [--featured] [slug|text ...]
+ *
+ * Without arguments it fetches every product that has no photo yet. Run
+ * `scripts/optimise-product-images.mjs` next, then
+ * `scripts/sync-product-images.mjs` to publish the map.
  */
-import { mkdir, writeFile, stat } from "node:fs/promises";
-import { join, extname } from "node:path";
+import { mkdir, writeFile, stat, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import sharp from "sharp";
 import { seedProducts } from "../lib/catalogue/index.ts";
 
 const UA =
@@ -24,6 +30,32 @@ const UA =
 
 const OUT = join(process.cwd(), "public/images/products");
 const MIN_BYTES = 12_000; // anything smaller is an icon or a tracking pixel
+const MAX_BYTES = 8_000_000;
+const MAX_PAGES = 4; // product pages opened per query
+const PAGE_TIMEOUT = 9_000; // shop pages on slow hosts must not stall the batch
+// Two products at a time: searches are serialised by the rate limiter, page
+// fetches run in parallel because they hit different hosts.
+const CONCURRENCY = 2;
+/** Brand shops and big retailers publish a clean packshot; look there first. */
+const GOOD_HOSTS = [
+  /hp\.com/,
+  /dell\.com/,
+  /lenovo\.com/,
+  /apple\.com/,
+  /hisense/,
+  /asus\.com/,
+  /acer\.com/,
+  /msi\.com/,
+  /samsung\.com/,
+  /bestbuy\./,
+  /currys\./,
+  /argos\./,
+  /jumia\./,
+  /konga\./,
+  /pointek/,
+  /slot\./,
+  /newegg\./,
+];
 const SKIP_HOSTS = [
   "bing.com",
   "duckduckgo.com",
@@ -39,7 +71,7 @@ const SKIP_HOSTS = [
   "quora.com",
 ];
 /** Meta images that are branding, not the product. */
-const BAD_IMAGE = [/(^|[-_/])logo[-_.]/, /og[-_]image\.(jpg|png)$/i, /placeholder/i, /default/i, /banner/i];
+const BAD_IMAGE = [/(^|[-_/])logo[-_.]/, /og[-_]image\.(jpg|png)$/i, /placeholder/i, /default/i, /banner/i, /sprite/i];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -57,26 +89,100 @@ async function get(url, timeout = 20_000) {
   }
 }
 
-/** Result URLs from a DuckDuckGo HTML search. */
+/**
+ * Search endpoints, tried in order. DuckDuckGo is the best index but starts
+ * answering 202 with an empty challenge page after a few dozen queries, so
+ * Mojeek — an independent index with no bot wall — is the fallback.
+ */
+const ENGINES = [
+  { host: "duckduckgo.com", url: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}` },
+  { host: "duckduckgo.com", url: (q) => `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}` },
+  { host: "mojeek.com", url: (q) => `https://www.mojeek.com/search?q=${encodeURIComponent(q)}` },
+];
+
+/** One search at a time, never more often than every SEARCH_GAP ms. */
+const SEARCH_GAP = 2500;
+let searchQueue = Promise.resolve();
+let lastSearchAt = 0;
+function rateLimited(task) {
+  const run = searchQueue.then(async () => {
+    const wait = lastSearchAt + SEARCH_GAP - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastSearchAt = Date.now();
+    return task();
+  });
+  searchQueue = run.catch(() => {});
+  return run;
+}
+
+/** Result URLs, first engine that returns any. */
 async function search(query) {
-  const response = await get(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`);
-  if (!response.ok) return [];
-  const html = await response.text();
-  const urls = [];
-  for (const match of html.matchAll(/uddg=([^&"']+)/g)) {
-    const url = decodeURIComponent(match[1]);
-    if (!/^https?:\/\//.test(url)) continue;
-    if (SKIP_HOSTS.some((host) => url.includes(host))) continue;
-    if (!urls.includes(url)) urls.push(url);
+  for (const engine of ENGINES) {
+    const urls = await rateLimited(async () => {
+      let response;
+      try {
+        response = await get(engine.url(query), 20_000);
+      } catch {
+        return [];
+      }
+      if (response.status === 202 || response.status === 429 || response.status >= 500) return [];
+      if (!response.ok) return [];
+      const body = await response.text();
+      const found = [];
+
+      // DuckDuckGo wraps results in a redirect; Mojeek links out directly.
+      for (const match of body.matchAll(/uddg=([^&"']+)/g)) found.push(decodeURIComponent(match[1]));
+      if (found.length === 0) {
+        for (const match of body.matchAll(/<a[^>]+href="(https?:\/\/[^"]+)"/g)) found.push(match[1]);
+      }
+
+      const clean = [];
+      for (const url of found) {
+        if (!/^https?:\/\//.test(url)) continue;
+        if (SKIP_HOSTS.some((host) => url.includes(host))) continue;
+        if (url.includes(engine.host)) continue;
+        const bare = url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+        if (/^(support|help)\./.test(bare)) continue;
+        if (!clean.includes(url)) clean.push(url);
+      }
+      return clean;
+    });
+    if (urls.length > 0) return urls;
+    await sleep(3000);
   }
-  return urls;
+  return [];
+}
+
+/** The model codes in a catalogue name, e.g. 16-bu0305dx, CF8G0UC, DX13260. */
+function modelCodes(name) {
+  const codes = [];
+  for (const token of name.match(/[A-Za-z]*\d[A-Za-z0-9-]*/g) ?? []) {
+    const digits = token.replace(/\D/g, "").length;
+    if (token.length >= 4 && digits >= 2) codes.push(token);
+  }
+  if (codes.length === 0) {
+    for (const token of name.match(/[A-Za-z]*\d[A-Za-z0-9-]*/g) ?? []) {
+      if (token.length >= 3 && token.replace(/\D/g, "").length >= 2) codes.push(token);
+    }
+  }
+  return [...new Set(codes)];
+}
+
+const normalise = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Does this page describe the catalogue model rather than a sibling? */
+function pageMatches(product, pageUrl, title) {
+  const haystack = normalise(`${title} ${decodeURIComponent(pageUrl)}`);
+  const codes = modelCodes(product.name);
+  if (codes.length > 0) return codes.some((code) => haystack.includes(normalise(code)));
+  return haystack.includes(normalise(product.brand));
 }
 
 /** The image a product page declares for itself. */
 async function pageImage(url) {
   let response;
   try {
-    response = await get(url);
+    response = await get(url, PAGE_TIMEOUT);
   } catch {
     return null;
   }
@@ -85,6 +191,9 @@ async function pageImage(url) {
   if (!type.includes("html")) return null;
 
   const html = (await response.text()).slice(0, 900_000);
+  const title = (html.match(/<title[^>]*>([\s\S]{0,300}?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const ogTitle = (html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i)?.[1] ?? "").trim();
+
   const candidates = [];
   const meta = (property) =>
     html.match(
@@ -100,8 +209,7 @@ async function pageImage(url) {
     if (match) candidates.push(match[1] ?? match[2]);
   }
   for (const match of html.matchAll(/"image"\s*:\s*(\[[^\]]*\]|"[^"]+")/g)) {
-    const raw = match[1];
-    for (const inner of raw.matchAll(/"(https?:[^"]+)"/g)) candidates.push(inner[1]);
+    for (const inner of match[1].matchAll(/"(https?:[^"]+)"/g)) candidates.push(inner[1]);
   }
 
   const base = new URL(url);
@@ -113,12 +221,13 @@ async function pageImage(url) {
       continue;
     }
     if (BAD_IMAGE.some((pattern) => pattern.test(absolute))) continue;
-    return absolute;
+    return { image: absolute, title: `${title} ${ogTitle}` };
   }
   return null;
 }
 
-async function download(url, slug) {
+async function download(url, slug, used) {
+  if (used.has(url)) return null;
   let response;
   try {
     response = await get(url, 30_000);
@@ -133,47 +242,104 @@ async function download(url, slug) {
   if (!extension) return null;
 
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length < MIN_BYTES) return null;
+  if (bytes.length < MIN_BYTES || bytes.length > MAX_BYTES) return null;
+
+  let meta;
+  try {
+    meta = await sharp(bytes).metadata();
+  } catch {
+    return null;
+  }
+  if (!meta.width || !meta.height) return null;
+  if (meta.width < 400 || meta.height < 240) return null;
+  const ratio = meta.width / meta.height;
+  if (ratio < 0.35 || ratio > 3.2) return null; // banners and portrait strips
 
   await mkdir(OUT, { recursive: true });
   const file = join(OUT, `${slug}${extension}`);
   await writeFile(file, bytes);
   const saved = await stat(file);
-  return { file: `/images/products/${slug}${extension}`, bytes: saved.size, source: url };
+  used.add(url);
+  return { file: `/images/products/${slug}${extension}`, bytes: saved.size, source: url, width: meta.width };
 }
 
-const only = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
-const wanted = seedProducts.filter(
-  (product) => product.featured && (only.length === 0 || only.includes(product.slug)),
+const args = process.argv.slice(2);
+const flags = args.filter((arg) => arg.startsWith("--"));
+const only = args.filter((arg) => !arg.startsWith("--"));
+const force = flags.includes("--force");
+const featuredOnly = flags.includes("--featured");
+
+const existing = new Set(
+  (await readdir(OUT).catch(() => []))
+    .filter((file) => /\.(jpe?g|png|webp)$/i.test(file))
+    .map((file) => file.replace(/\.[^.]+$/, "")),
 );
+
+const wanted = seedProducts.filter((product) => {
+  if (featuredOnly && !product.featured) return false;
+  if (only.length > 0 && !only.some((term) => product.slug.includes(term))) return false;
+  return force || !existing.has(product.slug);
+});
 
 console.log(`Looking for ${wanted.length} product photo(s).\n`);
 const results = [];
+const failures = [];
+const used = new Set();
 
-for (const product of wanted) {
-  process.stdout.write(`${product.brand} ${product.name} … `);
-  let found = null;
-  const queries = [product.name, `${product.brand} ${product.name.replace(/\(.*?\)/g, "").trim()}`];
-
-  for (const query of queries) {
-    for (const page of (await search(query)).slice(0, 6)) {
-      const image = await pageImage(page);
-      await sleep(600);
-      if (!image) continue;
-      found = await download(image, product.slug);
-      if (found) {
-        results.push({ slug: product.slug, name: product.name, ...found });
-        break;
-      }
-    }
-    if (found) break;
-  }
-
-  console.log(found ? `${found.file} (${Math.round(found.bytes / 1024)} KB)` : "no usable image");
-  await sleep(1500);
+/** Search terms, most specific first: part number, then model, then brand + model. */
+function queriesFor(product) {
+  const clean = product.name.replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  const parenthetical = product.name.match(/\(([^)]+)\)/)?.[1] ?? "";
+  const codes = modelCodes(product.name);
+  const list = [];
+  if (parenthetical) list.push(parenthetical);
+  for (const code of codes) list.push(`${product.brand} ${code}`);
+  list.push(`${product.brand} ${clean}`);
+  list.push(clean);
+  return [...new Set(list)].slice(0, 4);
 }
 
+async function fetchOne(product) {
+  for (const query of queriesFor(product)) {
+    const results = (await search(query)).slice(0, MAX_PAGES * 2);
+    const ranked = [
+      ...results.filter((url) => GOOD_HOSTS.some((pattern) => pattern.test(url))),
+      ...results.filter((url) => !GOOD_HOSTS.some((pattern) => pattern.test(url))),
+    ].slice(0, MAX_PAGES);
+
+    const declared = await Promise.all(ranked.map((page) => pageImage(page)));
+    for (const [index, page] of ranked.entries()) {
+      const found = declared[index];
+      if (!found || !pageMatches(product, page, found.title)) continue;
+      const saved = await download(found.image, product.slug, used);
+      if (saved) return saved;
+    }
+    await sleep(400);
+  }
+  return null;
+}
+
+let cursor = 0;
+async function worker() {
+  while (cursor < wanted.length) {
+    const product = wanted[cursor++];
+    const found = await fetchOne(product);
+    if (found) {
+      results.push({ slug: product.slug, name: product.name, ...found });
+      console.log(`ok   ${product.slug}  ${found.file} (${Math.round(found.bytes / 1024)} KB)`);
+    } else {
+      failures.push({ slug: product.slug, name: product.name });
+      console.log(`miss ${product.slug}`);
+    }
+    await sleep(400);
+  }
+}
+
+await Promise.all(Array.from({ length: Math.min(CONCURRENCY, wanted.length) }, worker));
+
 console.log(`\nSaved ${results.length}/${wanted.length}.`);
-for (const result of results) {
-  console.log(`${result.slug}\t${result.file}`);
+for (const result of results) console.log(`${result.slug}\t${result.file}\t${result.source}`);
+if (failures.length > 0) {
+  console.log(`\nStill blank (${failures.length}):`);
+  for (const failure of failures) console.log(`${failure.slug}\t${failure.name}`);
 }

@@ -26,11 +26,12 @@ export type Settings = {
   heroTitle: string;
   heroSubtitle: string;
   whatsapp: string;
+  instagram: string;
+  facebook: string;
   phone: string;
   email: string;
   address: string;
   hours: string;
-  instagram: string;
   footerNote: string;
 };
 

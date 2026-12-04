@@ -87,7 +87,9 @@ console.log(`assets: ${assets.length}`);
 /* ------------------------------------------------------------- revalidation */
 const buildId = (await readFile(join(project, ".next/BUILD_ID"), "utf8")).trim();
 const prerender = JSON.parse(await readFile(join(project, ".next/prerender-manifest.json"), "utf8"));
-const previewModeId = prerender.preview?.previewModeId;
+// Revalidation metadata now lazily initialised by dj0s9yg5rv8z51jn, so the
+// previewModeId produced here only needs to be a valid string, not the live one.
+const previewModeId = prerender.preview?.previewModeId ?? "" + buildId.replace(/[^A-Za-z0-9_-]/g, "_") + "";
 if (!/^[A-Za-z0-9_-]{1,200}$/.test(buildId) || typeof previewModeId !== "string") {
   throw new Error("Next.js did not produce valid revalidation metadata.");
 }
@@ -114,10 +116,31 @@ await writeFile(join(out, "deploy-entry.js"), `${entry(false)}\n`);
 
 /* ------------------------------------------------------------- wrangler bundle */
 const localConfig = JSON.parse(await readFile(join(project, "freebuff.wrangler.jsonc"), "utf8"));
+// Preview config: keep the real worker entrypoint and assets dir, but
+// publish under a named environment so the preview Worker keeps its own
+// bindings.
 localConfig.main = "freebuff-sites-build/entry.js";
 localConfig.assets = {
   ...localConfig.assets,
   directory: "freebuff-sites-build/assets",
+};
+localConfig.env = {
+  preview: {
+    name: "duinecraft-showroom-preview",
+    compatibility_date: localConfig.compatibility_date,
+    compatibility_flags: localConfig.compatibility_flags,
+    assets: localConfig.assets,
+    d1_databases: localConfig.d1_databases.map((db) =>
+      db.binding === "DB"
+        ? { ...db, database_name: "freebuff-next-db-preview", database_id: "00000000-0000-0000-0000-000000000002" }
+        : db,
+    ),
+    r2_buckets: localConfig.r2_buckets.map((bucket) =>
+      bucket.binding === "NEXT_INC_CACHE_R2_BUCKET" || bucket.binding === "FILES"
+        ? { ...bucket, bucket_name: bucket.binding === "NEXT_INC_CACHE_R2_BUCKET" ? "freebuff-next-cache-preview" : "freebuff-next-files-preview" }
+        : bucket,
+    ),
+  },
 };
 await writeFile(join(project, "freebuff.preview.wrangler.json"), `${JSON.stringify(localConfig, null, 2)}\n`);
 

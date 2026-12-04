@@ -1,7 +1,9 @@
 import Link from "next/link";
 import Brand from "./Brand";
 import type { Settings } from "@/lib/types";
-import { IconClock, IconMail, IconPin } from "./Icons";
+import { IconClock, IconFacebook, IconInstagram, IconMail, IconPin, IconWhatsapp } from "./Icons";
+import { instagramHref, facebookHref, whatsappHref, socialLabel } from "@/lib/site";
+
 
 export default function Footer({ settings }: { settings: Settings }) {
   return (
@@ -17,7 +19,41 @@ export default function Footer({ settings }: { settings: Settings }) {
           </div>
 
           <div className="footer-col">
-            <h4>Shop</h4>
+            <h4>Stay in touch</h4>
+           <ul>
+             <li>
+               <a href={instagramHref(settings.instagram)} target="_blank" rel="noreferrer" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                 <IconInstagram size={17} />
+                 <span style={{ color: "var(--text)" }}>
+                   Instagram
+                   <br />
+                   {socialLabel(settings.instagram, "instagram")}
+                 </span>
+               </a>
+             </li>
+             <li>
+               <a href={facebookHref(settings.facebook)} target="_blank" rel="noreferrer" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                 <IconFacebook size={17} />
+                 <span style={{ color: "var(--text)" }}>
+                   Facebook
+                   <br />
+                   {socialLabel(settings.facebook, "facebook")}
+                 </span>
+               </a>
+             </li>
+             <li>
+               <a href={whatsappHref(settings.whatsapp, "Hello Duinecraft.")} target="_blank" rel="noreferrer" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                 <IconWhatsapp size={17} />
+                 <span style={{ color: "var(--text)" }}>
+                   WhatsApp
+                   <br />
+                   {settings.whatsapp}
+                 </span>
+               </a>
+             </li>
+           </ul>
+
+           <h4>Shop</h4>
             <ul>
               <li>
                 <Link href="/products">All products</Link>

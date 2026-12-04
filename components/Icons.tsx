@@ -131,6 +131,26 @@ export function IconWhatsapp({ size = 16 }: IconProps) {
   );
 }
 
+export function IconInstagram({ size = 16 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <path d="M17.2 6.8h.01" />
+    </svg>
+  );
+}
+
+export function IconFacebook({ size = 16 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <path d="M14.6 7.8h-1.3a2.1 2.1 0 0 0-2.1 2.1V19" />
+      <path d="M9.4 12.4h5" />
+    </svg>
+  );
+}
+
 export function IconMail({ size = 16 }: IconProps) {
   return (
     <svg {...base(size)}>
