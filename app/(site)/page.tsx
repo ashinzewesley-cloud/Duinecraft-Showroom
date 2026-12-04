@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { getSettings, getVisibleProducts } from "@/lib/db";
 import { formatPrice } from "@/lib/format";
-import { categoryHref, facebookHref, instagramHref, sortCategories, whatsappHref } from "@/lib/site";
+import {
+  brandHref,
+  categoryHref,
+  facebookHref,
+  instagramHref,
+  sortCategories,
+  whatsappHref,
+} from "@/lib/site";
 import ProductCard, { SoftwareTile } from "@/components/ProductCard";
 import {
   IconArrow,
@@ -151,7 +158,9 @@ export default async function HomePage() {
           <span className="brand-strip-label">Brands we stock</span>
           <ul>
             {BRANDS.map((brand) => (
-              <li key={brand}>{brand}</li>
+              <li key={brand}>
+                <Link href={brandHref(brand)}>{brand}</Link>
+              </li>
             ))}
           </ul>
         </div>

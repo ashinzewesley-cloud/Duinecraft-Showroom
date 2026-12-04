@@ -48,3 +48,7 @@ export function socialLabel(value: string, fallback: string): string {
 export function categoryHref(category: string): string {
   return `/products?category=${encodeURIComponent(category)}`;
 }
+
+export function brandHref(brand: string): string {
+  return `/products?brand=${encodeURIComponent(brand)}`;
+}

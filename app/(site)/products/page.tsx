@@ -12,24 +12,30 @@ export const metadata: Metadata = {
     "Browse laptops, all-in-one desktops and monitors at Duinecraft Showroom, with prices in naira.",
 };
 
-type SearchParams = Promise<{ category?: string; q?: string }>;
+type SearchParams = Promise<{ category?: string; brand?: string; q?: string }>;
 
-function buildHref(category: string | undefined, q: string | undefined) {
+function buildHref(
+  category: string | undefined,
+  brand: string | undefined,
+  q: string | undefined,
+) {
   const params = new URLSearchParams();
   if (category) params.set("category", category);
+  if (brand) params.set("brand", brand);
   if (q) params.set("q", q);
   const query = params.toString();
   return query ? `/products?${query}` : "/products";
 }
 
 export default async function ProductsPage({ searchParams }: { searchParams: SearchParams }) {
-  const { category, q } = await searchParams;
+  const { category, brand, q } = await searchParams;
   const [products, settings] = await Promise.all([getVisibleProducts(), getSettings()]);
 
-  const categories = sortCategories([...new Set(products.map((p) => p.category))]);
+  const pool = brand ? products.filter((p) => p.brand === brand) : products;
+  const categories = sortCategories([...new Set(pool.map((p) => p.category))]);
   const term = (q ?? "").trim().toLowerCase();
 
-  let filtered = products;
+  let filtered = pool;
   if (category) filtered = filtered.filter((p) => p.category === category);
   if (term) {
     filtered = filtered.filter((p) =>
@@ -40,7 +46,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
     );
   }
 
-  const heading = category ?? (term ? "Search results" : "The showroom");
+  const heading =
+    brand && category
+      ? `${brand} ${category.toLowerCase()}`
+      : brand ?? category ?? (term ? "Search results" : "The showroom");
 
   return (
     <>
@@ -49,24 +58,27 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
           <span className="eyebrow">Duinecraft Showroom</span>
           <h1>{heading}</h1>
           <p>
-            Every product below is available in the showroom, with warranty and setup support
-            included.
+            {brand ? `Every ${brand} product below` : "Every product below"} is available in the
+            showroom, with warranty and setup support included.
           </p>
         </div>
       </section>
 
       <div className="container">
         <div className="filter-bar">
-          <Link className={`chip ${!category ? "is-active" : ""}`} href={buildHref(undefined, q)}>
-            All <span className="count">{products.length}</span>
+          <Link
+            className={`chip ${!category ? "is-active" : ""}`}
+            href={buildHref(undefined, brand, q)}
+          >
+            All <span className="count">{pool.length}</span>
           </Link>
           {categories.map((cat) => {
-            const count = products.filter((p) => p.category === cat).length;
+            const count = pool.filter((p) => p.category === cat).length;
             return (
               <Link
                 key={cat}
                 className={`chip ${category === cat ? "is-active" : ""}`}
-                href={buildHref(cat, q)}
+                href={buildHref(cat, brand, q)}
               >
                 {cat} <span className="count">{count}</span>
               </Link>
@@ -90,10 +102,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
 
         <div className="result-line">
           <span>
-            Showing {filtered.length} of {products.length} products
+            Showing {filtered.length} of {pool.length} {brand ? `${brand} ` : ""}products
             {term ? ` for “${q}”` : ""}
           </span>
-          {category || term ? <Link href="/products">Clear filters</Link> : null}
+          {category || brand || term ? <Link href="/products">Clear filters</Link> : null}
         </div>
 
         {filtered.length ? (

@@ -708,6 +708,10 @@ ul {
   transition: color 0.2s ease;
 }
 
+.brand-strip li a {
+  color: inherit;
+}
+
 .brand-strip li:hover {
   color: var(--accent);
 }
